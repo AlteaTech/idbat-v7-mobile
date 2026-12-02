@@ -157,7 +157,7 @@ fun PassageInconnuScreen(
                 BlocCard(icon = Icons.Default.Info, titre = "Immatriculation inconnue") {
                     InconnuInfoRow(label = "Immatriculation", value = info.immatriculation)
                     InconnuInfoRow(
-                        label = "Passages",
+                        label = "Passages exceptionnels",
                         // Accords : pluriel seulement à partir de 2 (0/1 passage enregistré, 1 autorisé)
                         value = "${info.nbPassagesDeja} passage${pluriel(info.nbPassagesDeja)} " +
                                 "déjà enregistré${pluriel(info.nbPassagesDeja)} sur " +
