@@ -211,6 +211,8 @@ syncError, lastEnvoiSuccess  // null=jamais, true=tout OK (réussies==tentées),
 - Pas de saisie de matières (contrôle d'accès seul, RG1.5), `modePaiement` 0, `nbUnitesDecomptees` 1, pas de seuil.
 - La descendante est **refusée** tant qu'il reste des `passage_inconnu` non envoyés (sinon elle écraserait les compteurs locaux de `carte_inconnue` par des valeurs périmées).
 
+**Affectation carte active (#549)** : `usager_cartes.dateDebut`/`dateFin` viennent de `LocalDate` back, stockés à **minuit local**. Une carte est active si `dateDebut <= now` **et** `dateFin >= debutJour` (minuit du jour courant, `AffectationCarte.debutDuJour(now)`, `data/model`) → une carte dont la fin d'affectation est **aujourd'hui** passe encore (RG1). Toutes les requêtes « carte active » (`CarteContratDao.getActiveCarte*` / `getFirstActiveCarteICForUsager`, `UsagerDao.getUsagersWithActiveCarteICFlow`) prennent `now` **et** `debutJour` — ne jamais recomparer `dateFin` à `now`.
+
 **Première synchro** : `AuthManager.saveContractToDatabase()` (chemin séparé de `applyDiff`) — toute modif de mapping DMO→entité doit être répercutée **dans les deux** (`AuthManager` ET `SyncManager.applyDiff`).
 
 ---
