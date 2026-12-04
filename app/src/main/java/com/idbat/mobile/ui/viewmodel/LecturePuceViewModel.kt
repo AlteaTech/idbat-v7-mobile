@@ -4,6 +4,7 @@ import android.nfc.Tag
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.idbat.mobile.data.AppDatabase
+import com.idbat.mobile.data.model.AffectationCarte
 import com.idbat.mobile.data.model.InfoCartePassage
 import com.idbat.mobile.data.nfc.NfcRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,7 +45,7 @@ class LecturePuceViewModel @Inject constructor(
             try {
                 val carte = nfcRepository.readCartePuce(tag)
                 val now = System.currentTimeMillis()
-                val dbCarte = database.carteContratDao().getActiveCartePByUid(carte.numeroSerie, now)
+                val dbCarte = database.carteContratDao().getActiveCartePByUid(carte.numeroSerie, now, AffectationCarte.debutDuJour(now))
                 if (dbCarte == null) {
                     _state.value = ReadState.NotRecognized
                     return@launch

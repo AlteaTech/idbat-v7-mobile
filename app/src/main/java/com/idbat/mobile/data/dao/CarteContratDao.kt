@@ -24,10 +24,10 @@ interface CarteContratDao {
         WHERE uc.usagerId = :usagerId
           AND cc.type IN ('I', 'C')
           AND (uc.dateDebut IS NULL OR uc.dateDebut <= :now)
-          AND (uc.dateFin IS NULL OR uc.dateFin >= :now)
+          AND (uc.dateFin IS NULL OR uc.dateFin >= :debutJour)
         LIMIT 1
     """)
-    suspend fun getFirstActiveCarteICForUsager(usagerId: Long, now: Long): CarteContratEntity?
+    suspend fun getFirstActiveCarteICForUsager(usagerId: Long, now: Long, debutJour: Long): CarteContratEntity?
 
     @Query("""
         SELECT cc.* FROM carte_contrat cc
@@ -35,10 +35,10 @@ interface CarteContratDao {
         WHERE cc.type = 'I'
           AND cc.valeur = :immatriculation
           AND (uc.dateDebut IS NULL OR uc.dateDebut <= :now)
-          AND (uc.dateFin IS NULL OR uc.dateFin >= :now)
+          AND (uc.dateFin IS NULL OR uc.dateFin >= :debutJour)
         LIMIT 1
     """)
-    suspend fun getActiveCarteIByImmatriculation(immatriculation: String, now: Long): CarteContratEntity?
+    suspend fun getActiveCarteIByImmatriculation(immatriculation: String, now: Long, debutJour: Long): CarteContratEntity?
 
     @Query("""
         SELECT cc.* FROM carte_contrat cc
@@ -46,10 +46,10 @@ interface CarteContratDao {
         WHERE cc.type = 'C'
           AND cc.valeur = :codebarres
           AND (uc.dateDebut IS NULL OR uc.dateDebut <= :now)
-          AND (uc.dateFin IS NULL OR uc.dateFin >= :now)
+          AND (uc.dateFin IS NULL OR uc.dateFin >= :debutJour)
         LIMIT 1
     """)
-    suspend fun getActiveCarteCByCodebarres(codebarres: String, now: Long): CarteContratEntity?
+    suspend fun getActiveCarteCByCodebarres(codebarres: String, now: Long, debutJour: Long): CarteContratEntity?
 
     @Query("SELECT * FROM carte_contrat WHERE contratId = :contratId")
     suspend fun getCartesByContrat(contratId: Long): List<CarteContratEntity>
@@ -69,10 +69,10 @@ interface CarteContratDao {
         WHERE UPPER(REPLACE(cc.uidRfid, ' ', '')) = :uidRfid
           AND cc.type = 'P'
           AND (uc.dateDebut IS NULL OR uc.dateDebut <= :now)
-          AND (uc.dateFin IS NULL OR uc.dateFin >= :now)
+          AND (uc.dateFin IS NULL OR uc.dateFin >= :debutJour)
         LIMIT 1
     """)
-    suspend fun getActiveCartePByUid(uidRfid: String, now: Long): CarteContratEntity?
+    suspend fun getActiveCartePByUid(uidRfid: String, now: Long, debutJour: Long): CarteContratEntity?
 
     @Query("DELETE FROM carte_contrat")
     suspend fun clearCartes()

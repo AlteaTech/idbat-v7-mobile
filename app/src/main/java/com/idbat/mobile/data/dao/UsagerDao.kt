@@ -28,9 +28,9 @@ interface UsagerDao {
         WHERE u.contratId = :contratId
           AND cc.type IN ('I', 'C')
           AND (uc.dateDebut IS NULL OR uc.dateDebut <= :now)
-          AND (uc.dateFin IS NULL OR uc.dateFin >= :now)
+          AND (uc.dateFin IS NULL OR uc.dateFin >= :debutJour)
     """)
-    fun getUsagersWithActiveCarteICFlow(contratId: Long, now: Long): Flow<List<UsagerEntity>>
+    fun getUsagersWithActiveCarteICFlow(contratId: Long, now: Long, debutJour: Long): Flow<List<UsagerEntity>>
     
     @Query("""
         SELECT u.* FROM usagers u

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.idbat.mobile.data.AppDatabase
 import com.idbat.mobile.data.entities.UsagerEntity
+import com.idbat.mobile.data.model.AffectationCarte
 import com.idbat.mobile.data.model.InfoCartePassage
 import com.idbat.mobile.data.model.PassageInconnuInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,7 +33,7 @@ class AutresCartesViewModel @Inject constructor(
         .filterNotNull()
         .flatMapLatest { contratId ->
             val now = System.currentTimeMillis()
-            database.usagerDao().getUsagersWithActiveCarteICFlow(contratId, now)
+            database.usagerDao().getUsagersWithActiveCarteICFlow(contratId, now, AffectationCarte.debutDuJour(now))
         }
         .combine(_searchQuery) { list, query ->
             val filtered = if (query.isBlank()) list
@@ -83,7 +84,7 @@ class AutresCartesViewModel @Inject constructor(
 
     private suspend fun buildInfoFromCodebarres(codebarres: String): InfoCartePassage? {
         val now = System.currentTimeMillis()
-        val carte = database.carteContratDao().getActiveCarteCByCodebarres(codebarres, now)
+        val carte = database.carteContratDao().getActiveCarteCByCodebarres(codebarres, now, AffectationCarte.debutDuJour(now))
         if (carte == null) {
             _carteInconnue.value = true
             return null
@@ -103,7 +104,7 @@ class AutresCartesViewModel @Inject constructor(
 
     private suspend fun buildInfoFromImmatriculation(immatriculation: String): InfoCartePassage? {
         val now = System.currentTimeMillis()
-        val carte = database.carteContratDao().getActiveCarteIByImmatriculation(immatriculation, now)
+        val carte = database.carteContratDao().getActiveCarteIByImmatriculation(immatriculation, now, AffectationCarte.debutDuJour(now))
         if (carte == null) {
             // #533 : contrat acceptant des passages inconnus → écran dédié plutôt que « Carte inconnue »
             val inconnu = buildPassageInconnu(immatriculation)
@@ -144,7 +145,7 @@ class AutresCartesViewModel @Inject constructor(
 
     private suspend fun buildInfoFromUsager(usager: UsagerEntity): InfoCartePassage {
         val now = System.currentTimeMillis()
-        val carte = database.carteContratDao().getFirstActiveCarteICForUsager(usager.id, now)
+        val carte = database.carteContratDao().getFirstActiveCarteICForUsager(usager.id, now, AffectationCarte.debutDuJour(now))
         return InfoCartePassage(
             societe = usager.raisonSociale?.takeIf { it.isNotBlank() },
             nomTitulaire = "${usager.nom} ${usager.prenom}",
