@@ -224,4 +224,174 @@ class SeuilAtteintTest {
             assertEquals("Seuil Annuel atteint, 30 passages sur l'année pour 30 autorisés", e.message)
         }
     }
+
+    // ── #493 : seuils « Quantité déposée » ──────────────────────────────────────
+
+    /** Seuil en quantité : 5 m3 autorisés sur l'année, prévention 80 % (= floor(4) m3). */
+    private fun seuilQ(
+        seuilId: Long = 7L, deposee: Double = 0.0, autorisee: Double = 5.0, isBloquant: Boolean = true,
+        nom: String = "Gravats", messageAtteint: String? = null
+    ): SeuilEtatEntity {
+        val isAlerte = deposee < autorisee
+        return SeuilEtatEntity(
+            usagerId = 100L, seuilId = seuilId, nom = nom,
+            // le back envoie nbPassagesEffectues = 0 et nbPassagesAutorises = la quantité : à ignorer
+            nbPassagesAutorises = autorisee.toInt(), nbPassagesEffectues = 0,
+            isAlerte = isAlerte, isBloquant = isBloquant,
+            seuilDetailNom = nom, seuilDetailType = "Quantite", seuilDetailPeriode = "Annuel",
+            seuilDetailNbPassage = autorisee.toInt(), seuilDetailSeuilPrevention = 80, seuilDetailContratId = 1L,
+            isPreventionAtteinte = !isAlerte || deposee >= 4.0, messageAtteint = messageAtteint,
+            quantiteAutorisee = autorisee, quantiteDeposee = deposee, uniteLibelle = "m3"
+        )
+    }
+
+    private fun bd(v: String) = java.math.BigDecimal(v)
+
+    @Test
+    fun `quantite - atteint et bloquant ne bloque pas le passage mais retire ses matieres`() {
+        val e = SeuilEvalue.evaluer(seuilQ(deposee = 5.0), contrat(true), carte("I", 3))
+        assertTrue(e.atteint)
+        assertFalse(e.atteintParUnites)
+        assertFalse(e.bloque)
+        assertTrue(e.bloqueMatieres)
+        assertTrue(e.visible)
+    }
+
+    @Test
+    fun `quantite - atteint non bloquant ne retire aucune matiere (RG3_2)`() {
+        val e = SeuilEvalue.evaluer(seuilQ(deposee = 5.0, isBloquant = false), contrat(false), null)
+        assertTrue(e.atteint)
+        assertFalse(e.bloque)
+        assertFalse(e.bloqueMatieres)
+    }
+
+    @Test
+    fun `quantite - pas de logique unites 513 meme carte I sur contrat a decompte`() {
+        // 1 m3 restant, carte à 3 unités : en passages ce serait atteint (RG3 #513), pas en quantité
+        val s = seuilQ(deposee = 4.0)
+        assertFalse(SeuilAtteint.estAtteintParUnites(s, contrat(true), carte("I", 3)))
+        assertFalse(SeuilEvalue.evaluer(s, contrat(true), carte("I", 3)).atteint)
+    }
+
+    @Test
+    fun `quantite - libelles en quantite miroir du back`() {
+        assertEquals(
+            "Le seuil Gravats autorise 5 m3 sur l'année, 4,5 m3 déjà déposés",
+            SeuilEvalue.evaluer(seuilQ(deposee = 4.5), contrat(false), null).message
+        )
+        assertEquals(
+            "Seuil Gravats atteint, 5 m3 déposés sur l'année pour 5 m3 autorisés",
+            SeuilEvalue.evaluer(seuilQ(deposee = 5.0), contrat(false), null).message
+        )
+        // libellé back conservé tant qu'il n'est pas périmé par un cumul local
+        assertEquals(
+            "back",
+            SeuilEvalue.evaluer(seuilQ(deposee = 5.0, messageAtteint = "back"), contrat(false), null).message
+        )
+    }
+
+    @Test
+    fun `quantite - jamais incremente comme un passage`() {
+        assertFalse(SeuilAtteint.comptePassages(seuilQ()))
+    }
+
+    @Test
+    fun `RG4_2 - seules les matieres des seuils bloquants atteints sont retirees`() {
+        val seuils = listOf(
+            seuilQ(seuilId = 1L, deposee = 5.0),                     // bloquant atteint
+            seuilQ(seuilId = 2L, deposee = 5.0, isBloquant = false), // non bloquant atteint
+            seuilQ(seuilId = 3L, deposee = 2.0)                      // bloquant non atteint
+        )
+        val liens = mapOf(1L to setOf(10L, 11L), 2L to setOf(12L), 3L to setOf(13L))
+        assertEquals(setOf(10L, 11L), SeuilQuantite.matieresBloquees(seuils, liens))
+    }
+
+    @Test
+    fun `RG4_3 - bloque seulement si plus aucune matiere active a proposer`() {
+        assertTrue(SeuilQuantite.aucuneMatiereDisponible(listOf(10L, 11L), setOf(10L, 11L, 99L)))
+        assertFalse(SeuilQuantite.aucuneMatiereDisponible(listOf(10L, 11L, 12L), setOf(10L, 11L)))
+        // aucune matière retirée par un seuil, ou site sans matière : pas de blocage
+        assertFalse(SeuilQuantite.aucuneMatiereDisponible(listOf(10L), emptySet()))
+        assertFalse(SeuilQuantite.aucuneMatiereDisponible(emptyList(), setOf(10L)))
+    }
+
+    @Test
+    fun `RG5_1 - plafond sur une matiere`() {
+        val seuils = listOf(seuilQ())
+        val liens = mapOf(7L to setOf(10L))
+        assertFalse(SeuilQuantite.depassePlafond(seuils, liens, 10L, bd("5"), emptyList()))
+        assertTrue(SeuilQuantite.depassePlafond(seuils, liens, 10L, bd("5.01"), emptyList()))
+        // matière hors seuil : jamais plafonnée
+        assertFalse(SeuilQuantite.depassePlafond(seuils, liens, 20L, bd("100"), emptyList()))
+    }
+
+    @Test
+    fun `RG5_1 - plafond aussi pour un seuil non bloquant`() {
+        val seuils = listOf(seuilQ(isBloquant = false))
+        assertTrue(SeuilQuantite.depassePlafond(seuils, mapOf(7L to setOf(10L)), 10L, bd("6"), emptyList()))
+    }
+
+    @Test
+    fun `RG5_2 - cumul de plusieurs matieres du meme seuil dans le depot`() {
+        val seuils = listOf(seuilQ())
+        val liens = mapOf(7L to setOf(10L, 11L))
+        val depot = listOf(10L to bd("3"), 20L to bd("50")) // 20 : hors seuil, ignorée
+        assertTrue(SeuilQuantite.depassePlafond(seuils, liens, 11L, bd("2.5"), depot))
+        assertFalse(SeuilQuantite.depassePlafond(seuils, liens, 11L, bd("2"), depot))
+    }
+
+    @Test
+    fun `RG5 - en modification la ligne de la meme matiere n'est pas comptee deux fois`() {
+        val seuils = listOf(seuilQ())
+        val liens = mapOf(7L to setOf(10L))
+        assertFalse(SeuilQuantite.depassePlafond(seuils, liens, 10L, bd("5"), listOf(10L to bd("4"))))
+    }
+
+    @Test
+    fun `RG6 - historique depose pris en compte sans erreur d'arrondi`() {
+        val seuils = listOf(seuilQ(deposee = 4.5))
+        val liens = mapOf(7L to setOf(10L))
+        assertFalse(SeuilQuantite.depassePlafond(seuils, liens, 10L, bd("0.5"), emptyList()))
+        assertTrue(SeuilQuantite.depassePlafond(seuils, liens, 10L, bd("0.6"), emptyList()))
+        // 4,7 + 0,1 + 0,2 = 5 exactement (en double : 5.000000000000001)
+        val s2 = listOf(seuilQ(deposee = 4.7))
+        assertFalse(SeuilQuantite.depassePlafond(s2, liens + (7L to setOf(10L, 11L)), 10L, bd("0.2"), listOf(11L to bd("0.1"))))
+    }
+
+    @Test
+    fun `RG7 - matiere dans deux seuils, chacun est respecte`() {
+        val seuils = listOf(seuilQ(seuilId = 1L, autorisee = 10.0), seuilQ(seuilId = 2L, autorisee = 5.0, deposee = 3.0))
+        val liens = mapOf(1L to setOf(10L), 2L to setOf(10L, 11L))
+        assertFalse(SeuilQuantite.depassePlafond(seuils, liens, 10L, bd("2"), emptyList()))
+        assertTrue(SeuilQuantite.depassePlafond(seuils, liens, 10L, bd("3"), emptyList()))   // seuil 2 : 2 restants
+        // seuil 1 à son tour limitant : 8 > 10 − 9 déposés
+        val seuils2 = listOf(seuilQ(seuilId = 1L, autorisee = 10.0, deposee = 9.0), seuilQ(seuilId = 2L, autorisee = 50.0))
+        assertTrue(SeuilQuantite.depassePlafond(seuils2, liens, 10L, bd("2"), emptyList()))
+    }
+
+    @Test
+    fun `cumul local - apresDepot ajoute les quantites du seuil et recalcule l'alerte`() {
+        val liens = setOf(10L, 11L)
+        val depot = listOf(10L to bd("1.5"), 11L to bd("0.5"), 20L to bd("9"))
+        val prevention = SeuilQuantite.apresDepot(seuilQ(deposee = 2.0, messageAtteint = "périmé"), liens, depot)!!
+        assertEquals(4.0, prevention.quantiteDeposee!!, 1e-9)
+        assertTrue(prevention.isAlerte)
+        assertTrue(prevention.isPreventionAtteinte) // 4 >= floor(80 × 5 / 100) = 4
+        assertEquals(null, prevention.messageAtteint)
+
+        val atteint = SeuilQuantite.apresDepot(prevention, liens, listOf(10L to bd("1")))!!
+        assertEquals(5.0, atteint.quantiteDeposee!!, 1e-9)
+        assertFalse(atteint.isAlerte)
+        assertTrue(SeuilEvalue.evaluer(atteint, contrat(false), null).bloqueMatieres)
+        assertEquals(0, atteint.nbPassagesEffectues)
+    }
+
+    @Test
+    fun `cumul local - sous la prevention, seuil sans matiere deposee ou seuil passage inchanges`() {
+        val sous = SeuilQuantite.apresDepot(seuilQ(), setOf(10L), listOf(10L to bd("1")))!!
+        assertTrue(sous.isAlerte)
+        assertFalse(sous.isPreventionAtteinte)
+        assertEquals(null, SeuilQuantite.apresDepot(seuilQ(), setOf(10L), listOf(20L to bd("1"))))
+        assertEquals(null, SeuilQuantite.apresDepot(seuil(), setOf(10L), listOf(10L to bd("1"))))
+    }
 }

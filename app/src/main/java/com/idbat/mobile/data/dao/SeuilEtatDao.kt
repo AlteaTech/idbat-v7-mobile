@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.idbat.mobile.data.entities.SeuilEtatEntity
 import com.idbat.mobile.data.model.SeuilAtteint
+import com.idbat.mobile.data.model.SeuilQuantite
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -33,6 +34,22 @@ interface SeuilEtatDao {
         val maj = getSeuilsByUsager(usagerId)
             .filter { SeuilAtteint.comptePassages(it) }
             .map { SeuilAtteint.apresPassage(it, nbUnitesDecomptees) }
+        if (maj.isNotEmpty()) insertSeuils(maj)
+    }
+
+    /**
+     * #493 : cumul local des seuils « Quantité déposée » de l'usager après un dépôt — ajoute les quantités
+     * des matières de chaque seuil et recalcule isAlerte / prévention (cf. SeuilQuantite.apresDepot).
+     * [liens] : seuilId → matières du seuil ; [lignesDepot] : (matieresSiteId, quantité) du dépôt.
+     */
+    @Transaction
+    suspend fun appliquerDepot(
+        usagerId: Long,
+        liens: Map<Long, Set<Long>>,
+        lignesDepot: List<Pair<Long, java.math.BigDecimal>>
+    ) {
+        val maj = getSeuilsByUsager(usagerId)
+            .mapNotNull { SeuilQuantite.apresDepot(it, liens[it.seuilId].orEmpty(), lignesDepot) }
         if (maj.isNotEmpty()) insertSeuils(maj)
     }
 }

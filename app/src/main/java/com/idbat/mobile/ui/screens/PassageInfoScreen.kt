@@ -57,11 +57,12 @@ fun PassageInfoScreen(
     val saveState by viewModel.saveState.collectAsStateWithLifecycle()
     val isSaving = saveState == PassageSaveState.Saving
     val seuils by viewModel.seuils.collectAsStateWithLifecycle()
+    val toutesMatieresBloquees by viewModel.toutesMatieresBloquees.collectAsStateWithLifecycle()
     val listeNoire by viewModel.listeNoire.collectAsStateWithLifecycle()
 
     // #513 : seuils évalués pour la carte présentée (unités de passage)
-    LaunchedEffect(info.usagerId, info.carteId, contratId) {
-        viewModel.loadSeuils(info.usagerId, contratId, info.carteId)
+    LaunchedEffect(info.usagerId, info.carteId, contratId, siteId) {
+        viewModel.loadSeuils(info.usagerId, contratId, info.carteId, siteId)
     }
     LaunchedEffect(info.carteId) { viewModel.loadListeNoire(info.carteId) }
 
@@ -140,7 +141,12 @@ fun PassageInfoScreen(
             // rechargements inclus) ; isBloquant = flag de config du seuil (bloque vs avertit seulement).
             // #487/#484 : un seuil atteint mais non bloquant n'empêche pas le passage (simple avertissement).
             // #513 : « atteint » = !isAlerte OU carte 'I' dont les unités dépassent les unités restantes.
-            val usagerBloque = isListeNoire || seuils.any { it.bloque }
+            // #493 : un seuil en quantité ne bloque pas le passage (bloque = false), il retire ses matières
+            // de la saisie (RG4.2). RG4.3 : s'il ne reste plus aucune matière à proposer, l'usager est bloqué.
+            // Seulement hors accès simple (sans saisie de matières, la quantité n'entre pas en jeu) et une
+            // fois le contrat chargé (sinon accessSimple vaut false le temps du chargement).
+            val bloqueParQuantite = contrat != null && !accessSimple && toutesMatieresBloquees
+            val usagerBloque = isListeNoire || seuils.any { it.bloque } || bloqueParQuantite
 
             // RG1/RG3 : dès que le refus s'affiche, on enregistre le passage refusé (une seule fois),
             // pour que l'info survive même si l'utilisateur kill l'app avant de fermer l'écran.
@@ -152,7 +158,7 @@ fun PassageInfoScreen(
                         contratId = contratId,
                         siteId = siteId,
                         carteId = info.carteId,
-                        commentaire = buildRefusComment(isListeNoire, seuils),
+                        commentaire = buildRefusComment(isListeNoire, seuils, bloqueParQuantite),
                         usagerId = info.usagerId,
                         uidCarte = info.uid,
                         emailUsager = info.contact
@@ -373,10 +379,14 @@ private fun SeuilsCard(seuils: List<SeuilEvalue>, usagerListeNoire: Boolean) {
  * RG3 : commentaire justifiant un passage refusé — reprend le(s) message(s) des seuils qui bloquent
  * réellement (atteint pour cette carte ET seuil bloquant, #513 inclus) + la liste noire.
  */
-private fun buildRefusComment(isListeNoire: Boolean, seuils: List<SeuilEvalue>): String {
+private fun buildRefusComment(
+    isListeNoire: Boolean,
+    seuils: List<SeuilEvalue>,
+    bloqueParQuantite: Boolean = false
+): String {
     val lignes = mutableListOf<String>()
     if (isListeNoire) lignes.add("Cette carte est en liste noire")
-    seuils.filter { it.bloque }.forEach { lignes.add(it.message) }
+    seuils.filter { it.bloque || (bloqueParQuantite && it.bloqueMatieres) }.forEach { lignes.add(it.message) }
     return lignes.joinToString("\n")
 }
 

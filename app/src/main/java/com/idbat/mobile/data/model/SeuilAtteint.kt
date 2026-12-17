@@ -27,6 +27,7 @@ object SeuilAtteint {
         carte: CarteContratEntity?
     ): Boolean {
         if (!seuil.isAlerte) return false
+        if (SeuilQuantite.estQuantite(seuil)) return false                         // #493 : pas d'unités
         if (contrat?.hasDecompteunites != true) return false                       // RG1
         if (carte?.type != DecompteUnites.TYPE_CARTE_IMMATRICULATION) return false  // RG2
         val unitesCarte = carte.nbUnitesADecompter ?: return false
@@ -50,8 +51,14 @@ object SeuilAtteint {
         "Le seuil ${seuil.nom} autorise ${seuil.nbPassagesAutorises} passages ${periode(seuil)}, ${seuil.nbPassagesEffectues} déjà effectués"
 
     /** Libellé affiché pour ce passage, selon l'état « atteint » évalué pour la carte présentée. */
-    fun message(seuil: SeuilEtatEntity, atteint: Boolean): String =
-        if (atteint) messageAtteint(seuil) else messagePrevention(seuil)
+    fun message(seuil: SeuilEtatEntity, atteint: Boolean): String = when {
+        // #493 : libellés en quantité (miroir du back) ; messageAtteint back tant qu'il n'est pas périmé
+        SeuilQuantite.estQuantite(seuil) && atteint ->
+            seuil.messageAtteint?.takeIf { it.isNotBlank() } ?: SeuilQuantite.messageAtteint(seuil, periode(seuil))
+        SeuilQuantite.estQuantite(seuil) -> SeuilQuantite.messagePrevention(seuil, periode(seuil))
+        atteint -> messageAtteint(seuil)
+        else -> messagePrevention(seuil)
+    }
 
     /**
      * Même phrase que le back (UsagersMapper.periodePhrase). `seuilDetailPeriode` arrive déjà traduit
@@ -105,7 +112,14 @@ data class SeuilEvalue(
     /** Atteint uniquement à cause de RG3 (isAlerte = true mais carte trop lourde). */
     val atteintParUnites: Boolean
 ) {
-    val bloque: Boolean get() = atteint && seuil.isBloquant
+    /**
+     * Bloque tout le passage. #493 : jamais pour un seuil en quantité (il ne retire que ses matières,
+     * cf. [bloqueMatieres] ; le blocage RG4.3 est évalué à part, matières du site comprises).
+     */
+    val bloque: Boolean get() = atteint && seuil.isBloquant && !SeuilQuantite.estQuantite(seuil)
+
+    /** #493 RG4 : seuil en quantité bloquant et atteint → ses matières sont retirées de la saisie. */
+    val bloqueMatieres: Boolean get() = SeuilQuantite.bloqueMatieres(seuil)
 
     /** À afficher (message + picto) : atteint, ou dans la zone de prévention. */
     val visible: Boolean get() = atteint || seuil.isPreventionAtteinte
@@ -123,6 +137,9 @@ data class SeuilEvalue(
 
     companion object {
         fun evaluer(seuil: SeuilEtatEntity, contrat: ContratEntity?, carte: CarteContratEntity?): SeuilEvalue {
+            if (SeuilQuantite.estQuantite(seuil)) {
+                return SeuilEvalue(seuil, atteint = SeuilQuantite.estAtteint(seuil), atteintParUnites = false)
+            }
             val parUnites = SeuilAtteint.estAtteintParUnites(seuil, contrat, carte)
             return SeuilEvalue(seuil, atteint = !seuil.isAlerte || parUnites, atteintParUnites = parUnites)
         }

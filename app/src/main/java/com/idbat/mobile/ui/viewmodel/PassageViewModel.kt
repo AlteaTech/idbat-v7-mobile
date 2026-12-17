@@ -8,6 +8,7 @@ import com.idbat.mobile.data.entities.PassageRefuseEntity
 import com.idbat.mobile.data.model.DecompteUnites
 import com.idbat.mobile.data.model.PassageSaveState
 import com.idbat.mobile.data.model.SeuilEvalue
+import com.idbat.mobile.data.model.SeuilQuantite
 import com.idbat.mobile.singleton.AuthManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,21 +32,41 @@ class PassageViewModel @Inject constructor(
     private val _seuils = MutableStateFlow<List<SeuilEvalue>>(emptyList())
     val seuils: StateFlow<List<SeuilEvalue>> = _seuils.asStateFlow()
 
+    // #493 RG4.3 : les seuils en quantité bloquants atteints retirent toutes les matières actives du site
+    private val _toutesMatieresBloquees = MutableStateFlow(false)
+    val toutesMatieresBloquees: StateFlow<Boolean> = _toutesMatieresBloquees.asStateFlow()
+
     // Liste noire de la carte présentée (null = pas en liste noire / carte inconnue)
     data class ListeNoireInfo(val libelle: String?)
     private val _listeNoire = MutableStateFlow<ListeNoireInfo?>(null)
     val listeNoire: StateFlow<ListeNoireInfo?> = _listeNoire.asStateFlow()
 
-    fun loadSeuils(usagerId: Long?, contratId: Long, carteId: Long?) {
+    fun loadSeuils(usagerId: Long?, contratId: Long, carteId: Long?, siteId: Long) {
         if (usagerId == null) {
             _seuils.value = emptyList()
+            _toutesMatieresBloquees.value = false
             return
         }
         viewModelScope.launch {
             val seuils = database.seuilEtatDao().getSeuilsByUsager(usagerId)
             val contrat = database.contratDao().getContratById(contratId)
             val carte = carteId?.let { database.carteContratDao().getCarteById(it) }
-            _seuils.value = seuils.map { SeuilEvalue.evaluer(it, contrat, carte) }
+            val evalues = seuils.map { SeuilEvalue.evaluer(it, contrat, carte) }
+
+            // #493 RG4.3 : matières retirées par les seuils en quantité bloquants atteints (RG4.2)
+            val seuilsQuantiteBloquants = seuils.filter { SeuilQuantite.bloqueMatieres(it) }
+            val toutesBloquees = if (seuilsQuantiteBloquants.isEmpty()) false else {
+                val liens = SeuilQuantite.liensParSeuil(
+                    database.seuilMatiereSiteDao().getBySeuils(seuilsQuantiteBloquants.map { it.seuilId })
+                        .map { it.seuilId to it.matieresSiteId }
+                )
+                val actives = database.matiereSiteDao().getMatieresBySite(siteId)
+                    .filter { it.isEnable }.map { it.matiereId }
+                SeuilQuantite.aucuneMatiereDisponible(actives, SeuilQuantite.matieresBloquees(seuilsQuantiteBloquants, liens))
+            }
+            // seuils d'abord : le commentaire du refus (RG4.3) est construit à partir d'eux
+            _seuils.value = evalues
+            _toutesMatieresBloquees.value = toutesBloquees
         }
     }
 

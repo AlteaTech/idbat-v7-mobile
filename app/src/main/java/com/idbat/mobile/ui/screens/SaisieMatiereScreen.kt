@@ -48,6 +48,8 @@ fun SaisieMatiereScreen(
     contratViewModel: ContratViewModel = hiltViewModel()
 ) {
     LaunchedEffect(siteId) { viewModel.setSiteId(siteId) }
+    // #493 : seuils « Quantité déposée » de l'usager (RG4.2 filtrage des matières, RG5-RG7 plafond)
+    LaunchedEffect(info.usagerId) { viewModel.setUsagerId(info.usagerId) }
     LaunchedEffect(Unit) { viewModel.resetLignes() }
     LaunchedEffect(contratId) { contratViewModel.setContratId(contratId) }
 
@@ -137,6 +139,8 @@ fun SaisieMatiereScreen(
             existingLignes = lignes,
             initialLigne = editingIndex?.let { lignes.getOrNull(it) },
             isEditing = editingIndex != null,
+            // #493 RG5/RG6/RG7 : plafond des seuils en quantité (le dialog efface la saisie si dépassé)
+            depasseQuantiteAutorisee = { ligne -> viewModel.depasseQuantiteAutorisee(ligne, editingIndex) },
             onValidate = { ligne ->
                 val idx = editingIndex
                 // RG2.1 : total prospectif (après ajout/modif) — si > solde lu, on refuse et alerte
@@ -392,6 +396,7 @@ private fun AjouterMatiereDialog(
     existingLignes: List<SaisieMatiereLigne>,
     initialLigne: SaisieMatiereLigne?,
     isEditing: Boolean,
+    depasseQuantiteAutorisee: (SaisieMatiereLigne) -> Boolean,
     onValidate: (SaisieMatiereLigne) -> Unit,
     onDismiss: () -> Unit,
     usagerNom: String?,
@@ -415,6 +420,8 @@ private fun AjouterMatiereDialog(
     }
     // RG2 : erreur si quantité vide au moment de valider
     var quantiteError by remember { mutableStateOf(false) }
+    // #493 RG5.1 : quantité supérieure à la quantité encore autorisée par un seuil → saisie effacée
+    var quantiteDepasse by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(availableMatieres) {
@@ -490,6 +497,7 @@ private fun AjouterMatiereDialog(
                                 text = { Text(matiere.libelle) },
                                 onClick = {
                                     selectedMatiere = matiere
+                                    quantiteDepasse = false
                                     expanded = false
                                 }
                             )
@@ -502,7 +510,7 @@ private fun AjouterMatiereDialog(
                 Text(
                     text = "Quantité",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (quantiteError) MaterialTheme.colorScheme.error
+                    color = if (quantiteError || quantiteDepasse) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -516,16 +524,23 @@ private fun AjouterMatiereDialog(
                         onValueChange = {
                             // RG : chiffres + un seul séparateur (point ou virgule), pas en début
                             quantite = sanitizeQuantiteInput(it)
-                            if (quantite.isNotBlank()) quantiteError = false
+                            if (quantite.isNotBlank()) {
+                                quantiteError = false
+                                quantiteDepasse = false
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        isError = quantiteError,
-                        supportingText = if (quantiteError) {
-                            { Text("Obligatoire") }
-                        } else null,
+                        isError = quantiteError || quantiteDepasse,
+                        supportingText = when {
+                            quantiteError -> { { Text("Obligatoire") } }
+                            quantiteDepasse -> {
+                                { Text("La quantité saisie dépasse la quantité autorisée pour cette matière") }
+                            }
+                            else -> null
+                        },
                         colors = OutlinedTextFieldDefaults.colors(
                             unfocusedBorderColor = VeoliaSubtle,
                             focusedBorderColor = VeoliaPrincipal,
@@ -554,16 +569,21 @@ private fun AjouterMatiereDialog(
                             quantiteError = true
                             return@Button
                         }
-                        onValidate(
-                            SaisieMatiereLigne(
-                                matiere = matiere,
-                                quantite = quantiteNormalisee,
-                                usagerNom = usagerNom,
-                                numeroCarte = numeroCarte,
-                                date = System.currentTimeMillis(),
-                                siteNom = siteNom
-                            )
+                        val ligne = SaisieMatiereLigne(
+                            matiere = matiere,
+                            quantite = quantiteNormalisee,
+                            usagerNom = usagerNom,
+                            numeroCarte = numeroCarte,
+                            date = System.currentTimeMillis(),
+                            siteNom = siteNom
                         )
+                        // #493 RG5.1 : dépassement d'un seuil en quantité → message + saisie effacée
+                        if (depasseQuantiteAutorisee(ligne)) {
+                            quantite = ""
+                            quantiteDepasse = true
+                            return@Button
+                        }
+                        onValidate(ligne)
                     },
                     modifier = Modifier
                         .fillMaxWidth()

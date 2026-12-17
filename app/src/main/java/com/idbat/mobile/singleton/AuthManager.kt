@@ -19,6 +19,7 @@ import com.idbat.mobile.data.AppDatabase
 import com.idbat.mobile.data.entities.*
 import com.idbat.mobile.data.model.toCarteInconnueEntities
 import com.idbat.mobile.data.model.toMotifAutorisationEntities
+import com.idbat.mobile.data.model.toSeuilMatiereSiteEntities
 import com.idbat.mobile.generated.client.api.AuthMobileControllerApi
 import com.idbat.mobile.generated.client.api.ContratsControllerApi
 import com.idbat.mobile.generated.client.api.SmartphonesMobileControllerApi
@@ -390,6 +391,9 @@ class AuthManager @Inject constructor(
             database.motifAutorisationContratDao().insertAll(contratDmo.motifsAutorisation.toMotifAutorisationEntities(contratEntity.id))
             database.carteInconnueDao().clear()
             database.carteInconnueDao().insertAll(contratDmo.cartesInconnues.toCarteInconnueEntities())
+            // #493 : matières des seuils « Quantité déposée » (même mapping que SyncManager.applyDiff)
+            database.seuilMatiereSiteDao().clear()
+            database.seuilMatiereSiteDao().insertAll(contratDmo.seuilsMatieresSites.toSeuilMatiereSiteEntities())
             Log.d("AUTH_MANAGER", "Contrat sauvegardé: ${contratEntity.nom}")
 
             withContext(Dispatchers.IO) {
@@ -583,7 +587,11 @@ class AuthManager @Inject constructor(
                                     seuilDetailContratId = seuilDmo.seuilDetailContratId,
                                     // #513 : à mapper explicitement (sinon retombe sur le défaut true / null)
                                     isPreventionAtteinte = seuilDmo.isPreventionAtteinte,
-                                    messageAtteint = seuilDmo.messageAtteint
+                                    messageAtteint = seuilDmo.messageAtteint,
+                                    // #493 : seuils « Quantité déposée » (null pour un seuil en passages)
+                                    quantiteAutorisee = seuilDmo.quantiteAutorisee?.toDouble(),
+                                    quantiteDeposee = seuilDmo.quantiteDeposee?.toDouble(),
+                                    uniteLibelle = seuilDmo.uniteLibelle
                                 )
                             }
                         }

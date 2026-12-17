@@ -45,6 +45,9 @@ import com.squareup.moshi.JsonClass
  * @param message 
  * @param messageAtteint 
  * @param seuilDetailNbPassage 
+ * @param quantiteAutorisee 
+ * @param quantiteDeposee 
+ * @param uniteLibelle 
  */
 
 
@@ -93,7 +96,16 @@ data class SeuilEtatDmo (
     val messageAtteint: kotlin.String,
 
     @Json(name = "seuilDetailNbPassage")
-    val seuilDetailNbPassage: kotlin.Int? = null
+    val seuilDetailNbPassage: kotlin.Int? = null,
+
+    @Json(name = "quantiteAutorisee")
+    val quantiteAutorisee: java.math.BigDecimal? = null,
+
+    @Json(name = "quantiteDeposee")
+    val quantiteDeposee: java.math.BigDecimal? = null,
+
+    @Json(name = "uniteLibelle")
+    val uniteLibelle: kotlin.String? = null
 
 ) {
 

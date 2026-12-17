@@ -30,6 +30,7 @@ import com.idbat.mobile.generated.client.model.ContratSiteDmo
 import com.idbat.mobile.generated.client.model.ContratUnitePassageDmo
 import com.idbat.mobile.generated.client.model.ContratUsagerDmo
 import com.idbat.mobile.generated.client.model.ContratUtilisateursTpsDmo
+import com.idbat.mobile.generated.client.model.SeuilMatiereSiteDmo
 
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
@@ -63,6 +64,7 @@ import com.squareup.moshi.JsonClass
  * @param nbPassagesinconnusacceptes 
  * @param motifsAutorisation 
  * @param cartesInconnues 
+ * @param seuilsMatieresSites 
  */
 
 
@@ -144,7 +146,10 @@ data class ContratDmo (
     val motifsAutorisation: kotlin.collections.List<ContratMotifAutorisationDmo>,
 
     @Json(name = "cartesInconnues")
-    val cartesInconnues: kotlin.collections.List<CarteInconnueDmo>
+    val cartesInconnues: kotlin.collections.List<CarteInconnueDmo>,
+
+    @Json(name = "seuilsMatieresSites")
+    val seuilsMatieresSites: kotlin.collections.List<SeuilMatiereSiteDmo>
 
 ) {
 

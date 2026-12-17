@@ -15,6 +15,7 @@ import com.idbat.mobile.data.AppDatabase
 import com.idbat.mobile.data.entities.*
 import com.idbat.mobile.data.model.toCarteInconnueEntities
 import com.idbat.mobile.data.model.toMotifAutorisationEntities
+import com.idbat.mobile.data.model.toSeuilMatiereSiteEntities
 import com.idbat.mobile.generated.client.api.CarteCreationControllerApi
 import com.idbat.mobile.generated.client.api.ContratsControllerApi
 import com.idbat.mobile.generated.client.api.ParametreGlobalControllerApi
@@ -792,7 +793,11 @@ class SyncManager @Inject constructor(
                     seuilDetailContratId = seuilDmo.seuilDetailContratId,
                     // #513 : à mapper explicitement (sinon retombe sur le défaut true / null)
                     isPreventionAtteinte = seuilDmo.isPreventionAtteinte,
-                    messageAtteint = seuilDmo.messageAtteint
+                    messageAtteint = seuilDmo.messageAtteint,
+                    // #493 : seuils « Quantité déposée » (null pour un seuil en passages)
+                    quantiteAutorisee = seuilDmo.quantiteAutorisee?.toDouble(),
+                    quantiteDeposee = seuilDmo.quantiteDeposee?.toDouble(),
+                    uniteLibelle = seuilDmo.uniteLibelle
                 )
             }
         }
@@ -815,6 +820,9 @@ class SyncManager @Inject constructor(
         database.motifAutorisationContratDao().insertAll(dmo.motifsAutorisation.toMotifAutorisationEntities(contratEntity.id))
         database.carteInconnueDao().clear()
         database.carteInconnueDao().insertAll(dmo.cartesInconnues.toCarteInconnueEntities())
+        // #493 : matières des seuils « Quantité déposée » (back = source de vérité)
+        database.seuilMatiereSiteDao().clear()
+        database.seuilMatiereSiteDao().insertAll(dmo.seuilsMatieresSites.toSeuilMatiereSiteEntities())
 
         // ── SUPPRESSION DES LIGNES OBSOLÈTES ────────────────────────────────────
 
@@ -843,7 +851,8 @@ class SyncManager @Inject constructor(
         val usagerCartes = cartes
         val evenements   = dmo.evenementsContrat.size.toLong()
         val seuils       = dmo.contratUsagers.sumOf { it.seuils.size }.toLong()
-        val inconnus     = dmo.motifsAutorisation.size.toLong() + dmo.cartesInconnues.size.toLong()
+        val inconnus     = dmo.motifsAutorisation.size.toLong() + dmo.cartesInconnues.size.toLong() +
+            dmo.seuilsMatieresSites.size.toLong()
         return 1L + sites + utilisateurs + usagers + cartes + matieres + usagerCartes + evenements + seuils + inconnus
     }
 

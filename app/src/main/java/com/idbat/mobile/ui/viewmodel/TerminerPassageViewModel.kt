@@ -18,6 +18,7 @@ import com.idbat.mobile.data.entities.PassageMatiereEntity
 import com.idbat.mobile.data.entities.PassageSeuilEntity
 import com.idbat.mobile.data.model.SaisieMatiereLigne
 import com.idbat.mobile.data.model.SeuilEvalue
+import com.idbat.mobile.data.model.SeuilQuantite
 import com.idbat.mobile.data.nfc.NfcRepository
 import com.idbat.mobile.singleton.AuthManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -274,6 +275,21 @@ class TerminerPassageViewModel @Inject constructor(
             }
             // #513 : compteurs locaux mis à jour APRÈS la capture (seuilsAvertis = état affiché avant le passage)
             database.seuilEtatDao().appliquerPassage(usagerId, nbUnitesDecomptees)
+
+            // #493 : cumul local des seuils « Quantité déposée » (quantités des matières de chaque seuil)
+            val seuilsQuantiteIds = database.seuilEtatDao().getSeuilsByUsager(usagerId)
+                .filter { SeuilQuantite.estQuantite(it) }.map { it.seuilId }
+            if (seuilsQuantiteIds.isNotEmpty() && lignes.isNotEmpty()) {
+                val liens = SeuilQuantite.liensParSeuil(
+                    database.seuilMatiereSiteDao().getBySeuils(seuilsQuantiteIds)
+                        .map { it.seuilId to it.matieresSiteId }
+                )
+                database.seuilEtatDao().appliquerDepot(
+                    usagerId,
+                    liens,
+                    lignes.map { it.matiere.matiereId to SeuilQuantite.quantite(it.quantite) }
+                )
+            }
         }
 
         // 3. Documents (photos + signature) → base64

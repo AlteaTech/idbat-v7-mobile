@@ -37,5 +37,11 @@ data class SeuilEtatEntity(
     // true par défaut = comportement d'avant (lignes locales antérieures à la colonne).
     val isPreventionAtteinte: Boolean = true,
     // #513 RG3.2 : libellé « Seuil X atteint… » calculé par le back (période exacte). null = ancienne ligne.
-    val messageAtteint: String? = null
+    val messageAtteint: String? = null,
+    // #493 : seuil « Quantité déposée » (seuilDetailType = "Quantite"), null pour un seuil en passages.
+    // nbPassagesEffectues / nbPassagesAutorises ne sont pas significatifs pour ces seuils.
+    val quantiteAutorisee: Double? = null,
+    /** Cumul déposé sur la période (back), augmenté localement à chaque dépôt entre deux synchros. */
+    val quantiteDeposee: Double? = null,
+    val uniteLibelle: String? = null
 )
